@@ -1,0 +1,140 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RED-N | Lector QR</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;background:#101827;color:white;
+  font-family:Arial,sans-serif;text-align:center
+}
+.container{
+  max-width:430px;margin:25px auto;background:#1c293b;
+  padding:24px;border-radius:18px
+}
+h1{color:#38bdf8;margin-bottom:5px}
+p{color:#cbd5e1}
+#reader{width:100%;margin:20px auto}
+button{
+  width:100%;padding:14px;margin:7px 0;border:0;
+  border-radius:10px;font-size:16px;font-weight:bold;
+  background:#0284c7;color:white;cursor:pointer
+}
+input{
+  width:100%;padding:13px;margin:7px 0;
+  border-radius:8px;border:1px solid #64748b;
+  font-size:17px;background:#0f172a;color:white
+}
+#resultado{display:none;margin-top:20px}
+#estado{font-size:14px;color:#fbbf24}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>RED-N</h1>
+  <p>Escanea tu tarjeta Wi-Fi</p>
+
+  <div id="reader"></div>
+  <div id="estado">Preparando lector QR...</div>
+
+  <div id="resultado">
+    <h3>Tarjeta encontrada</h3>
+    <input id="usuario" readonly placeholder="Usuario">
+    <button onclick="copiar('usuario')">COPIAR USUARIO</button>
+    <input id="clave" readonly placeholder="Contraseña">
+    <button onclick="copiar('clave')">COPIAR CONTRASEÑA</button>
+    <button onclick="location.reload()">ESCANEAR OTRA TARJETA</button>
+    <p>Regresa al portal RED-N e introduce estos datos.</p>
+  </div>
+</div>
+
+<script>
+let lector;
+
+function obtenerDatos(texto){
+  try{
+    if(texto.trim().startsWith("{")){
+      const obj=JSON.parse(texto);
+      return {
+        usuario:obj.usuario || obj.username,
+        password:obj.password || obj.clave
+      };
+    }
+
+    const limpio=texto.includes("?")
+      ? texto.substring(texto.indexOf("?")+1)
+      : texto;
+
+    const datos=new URLSearchParams(limpio);
+
+    return {
+      usuario:datos.get("usuario") || datos.get("username"),
+      password:datos.get("password") || datos.get("clave")
+    };
+  }catch(e){
+    return null;
+  }
+}
+
+async function iniciar(){
+  if(typeof Html5Qrcode === "undefined"){
+    document.getElementById("estado").textContent=
+      "No se pudo cargar el lector QR. Comprueba Internet.";
+    return;
+  }
+
+  lector=new Html5Qrcode("reader");
+
+  try{
+    const camaras=await Html5Qrcode.getCameras();
+    if(!camaras.length) throw new Error("No hay cámara disponible");
+
+    await lector.start(
+      camaras[0].id,
+      {fps:10,qrbox:{width:230,height:230}},
+      async function(texto){
+        const datos=obtenerDatos(texto);
+
+        if(!datos || !datos.usuario || !datos.password){
+          document.getElementById("estado").textContent=
+            "El QR no contiene usuario y contraseña RED-N.";
+          return;
+        }
+
+        document.getElementById("usuario").value=datos.usuario;
+        document.getElementById("clave").value=datos.password;
+        document.getElementById("resultado").style.display="block";
+        document.getElementById("estado").textContent="¡Tarjeta leída!";
+
+        await lector.stop();
+      }
+    );
+
+    document.getElementById("estado").textContent=
+      "Apunta la cámara al código QR de tu tarjeta.";
+  }catch(e){
+    document.getElementById("estado").textContent=
+      "No se pudo abrir la cámara. Revisa los permisos del navegador.";
+  }
+}
+
+async function copiar(id){
+  const campo=document.getElementById(id);
+  try{
+    await navigator.clipboard.writeText(campo.value);
+    alert("Copiado correctamente");
+  }catch(e){
+    campo.select();
+    document.execCommand("copy");
+    alert("Copiado");
+  }
+}
+
+iniciar();
+</script>
+</body>
+</html>
